@@ -1,0 +1,1615 @@
+==============================================================================
+ DOCKER + KUBERNETES HANDS-ON PRACTICE WORKBOOK  (Basic -> Advanced)
+==============================================================================
+
+HOW TO USE
+- Every item has: QUESTION -> ANSWER (steps/commands) -> EXPECTED OUTPUT.
+- Run each command on your laptop and compare with EXPECTED OUTPUT.
+- IDs, hashes, ages, IPs, sizes and versions WILL differ on your machine.
+  Focus on the structure/keywords, not the exact numbers.
+- Use a Bash-style terminal (Mac/Linux terminal, WSL2, or Git Bash on Windows).
+  The "cat <<EOF > file" blocks will not work in plain CMD/PowerShell; there,
+  create the files in an editor (VS Code / Notepad) instead.
+
+PREREQUISITES
+- Docker Desktop (Windows/Mac) or Docker Engine (Linux), with internet access.
+- kubectl and minikube (for the Kubernetes part). Alternative: kind.
+- Docker Hub account (needed only for Docker Q10).
+
+CONTENTS
+  PART A - DOCKER
+    Level 1  Basics            (Q1-Q7)
+    Level 2  Images            (Q8-Q11)
+    Level 3  Storage/Network   (Q12-Q15)
+    Level 4  Docker Compose    (Q16-Q18)
+    Level 5  Advanced          (Q19-Q25)
+  PART B - KUBERNETES
+    Level 1  Setup + Pods      (Q1-Q4)
+    Level 2  Deployments/Svc   (Q5-Q9)
+    Level 3  Config/Storage    (Q10-Q12)
+    Level 4  Production feats  (Q13-Q18)
+    Level 5  Advanced          (Q19-Q25)
+  FINAL PROJECT
+
+
+##############################################################################
+# PART A - DOCKER
+##############################################################################
+
+==============================================================================
+LEVEL 1 - BASICS
+==============================================================================
+
+------------------------------------------------------------------------------
+D-Q1. Verify Docker is installed and working.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: docker --version
+  Step 2: docker info
+  Step 3: docker run hello-world
+
+EXPECTED OUTPUT:
+  Step 1:  Docker version 27.x.x, build xxxxxxx
+  Step 2:  Prints "Client:" and "Server:" sections, including
+           "Containers:", "Images:", "Server Version:", "Storage Driver:"
+           (if you see "Cannot connect to the Docker daemon", start Docker Desktop)
+  Step 3:  Unable to find image 'hello-world:latest' locally
+           latest: Pulling from library/hello-world
+           ...
+           Status: Downloaded newer image for hello-world:latest
+
+           Hello from Docker!
+           This message shows that your installation appears to be working correctly.
+           ...
+
+------------------------------------------------------------------------------
+D-Q2. Pull an image and list the images on your machine.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: docker pull nginx:latest
+  Step 2: docker pull alpine:3.20
+  Step 3: docker images
+
+EXPECTED OUTPUT:
+  Step 1/2:  "Pulling from library/nginx" ... "Status: Downloaded newer image for nginx:latest"
+  Step 3:
+    REPOSITORY    TAG       IMAGE ID       CREATED        SIZE
+    nginx         latest    xxxxxxxxxxxx   x weeks ago    ~190MB
+    alpine        3.20      xxxxxxxxxxxx   x weeks ago    ~8MB
+    hello-world   latest    xxxxxxxxxxxx   x months ago   ~20kB
+
+------------------------------------------------------------------------------
+D-Q3. Run an nginx web server in the background and open it on port 8080.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: docker run -d --name web1 -p 8080:80 nginx
+  Step 2: docker ps
+  Step 3: curl http://localhost:8080      (or open the URL in a browser)
+
+EXPECTED OUTPUT:
+  Step 1: a long container ID, e.g. 3f2a1c9b8d7e6a5f4b3c2d1e0f9a8b7c...
+  Step 2:
+    CONTAINER ID   IMAGE   COMMAND                  CREATED   STATUS         PORTS                  NAMES
+    3f2a1c9b8d7e   nginx   "/docker-entrypoint...."  5s ago    Up 4 seconds   0.0.0.0:8080->80/tcp   web1
+  Step 3: HTML containing  <title>Welcome to nginx!</title>  and
+          "Welcome to nginx!"
+
+------------------------------------------------------------------------------
+D-Q4. Stop, start, restart, and remove a container. Show stopped ones too.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: docker stop web1
+  Step 2: docker ps            (running only)
+  Step 3: docker ps -a         (all, including stopped)
+  Step 4: docker start web1
+  Step 5: docker restart web1
+  Step 6: docker rm -f web1
+
+EXPECTED OUTPUT:
+  Step 1: web1
+  Step 2: empty list (only headers)
+  Step 3: web1 with STATUS "Exited (0) x seconds ago"
+  Step 4: web1
+  Step 5: web1
+  Step 6: web1
+  Afterwards "docker ps -a" no longer shows web1.
+
+------------------------------------------------------------------------------
+D-Q5. View container logs and run commands inside a running container.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: docker run -d --name web2 -p 8081:80 nginx
+  Step 2: curl -s localhost:8081 > /dev/null
+  Step 3: docker logs web2
+  Step 4: docker logs -f web2          (Ctrl+C to exit)
+  Step 5: docker exec -it web2 bash
+  Step 6: (inside) ls /usr/share/nginx/html ; cat /etc/os-release ; exit
+
+EXPECTED OUTPUT:
+  Step 3: nginx start-up lines and an access log line such as
+          172.17.0.1 - - [date] "GET / HTTP/1.1" 200 615 "-" "curl/8.x" "-"
+  Step 5: prompt changes to  root@<containerid>:/#
+  Step 6: "50x.html  index.html"  and Debian OS details (PRETTY_NAME="Debian GNU/Linux ...")
+
+------------------------------------------------------------------------------
+D-Q6. Inspect a container's details and live resource usage.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: docker inspect web2
+  Step 2: docker inspect -f '{{.NetworkSettings.IPAddress}}' web2
+  Step 3: docker stats --no-stream
+  Step 4: docker top web2
+
+EXPECTED OUTPUT:
+  Step 1: large JSON with "Id", "State": {"Status": "running"}, "NetworkSettings", "Mounts"
+  Step 2: an IP such as 172.17.0.2
+  Step 3:
+    CONTAINER ID   NAME   CPU %   MEM USAGE / LIMIT     MEM %   NET I/O   BLOCK I/O   PIDS
+    xxxxxxxxxxxx   web2   0.00%   5MiB / 7.6GiB         0.07%   xxxB/xxxB ...          3
+  Step 4: nginx master and worker processes listed
+
+------------------------------------------------------------------------------
+D-Q7. Run an interactive container with an environment variable, auto-remove on exit.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: docker run -it --rm -e MY_NAME=Student alpine:3.20 sh
+  Step 2: (inside) echo "Hello $MY_NAME"
+  Step 3: (inside) uname -a ; exit
+  Step 4: docker ps -a
+
+EXPECTED OUTPUT:
+  Step 2: Hello Student
+  Step 3: Linux <id> 5.x/6.x ... Linux (kernel of your Docker host)
+  Step 4: the alpine container is NOT listed (--rm removed it)
+  Cleanup: docker rm -f web2
+
+
+==============================================================================
+LEVEL 2 - IMAGES AND DOCKERFILES
+==============================================================================
+
+------------------------------------------------------------------------------
+D-Q8. Write a Dockerfile for a small Python Flask app, build it, and run it.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: mkdir -p ~/docker-lab/flask-app && cd ~/docker-lab/flask-app
+  Step 2: Create app.py
+    cat <<'EOF' > app.py
+    from flask import Flask
+    app = Flask(__name__)
+
+    @app.route("/")
+    def home():
+        return "Hello from Docker!\n"
+
+    if __name__ == "__main__":
+        app.run(host="0.0.0.0", port=5000)
+    EOF
+  Step 3: echo "flask==3.0.3" > requirements.txt
+  Step 4: Create Dockerfile
+    cat <<'EOF' > Dockerfile
+    FROM python:3.12-slim
+    WORKDIR /app
+    COPY requirements.txt .
+    RUN pip install --no-cache-dir -r requirements.txt
+    COPY . .
+    EXPOSE 5000
+    CMD ["python", "app.py"]
+    EOF
+  Step 5: docker build -t flask-app:1.0 .
+  Step 6: docker run -d --name flask1 -p 5000:5000 flask-app:1.0
+  Step 7: curl http://localhost:5000
+
+EXPECTED OUTPUT:
+  Step 5: build log ending with
+          => naming to docker.io/library/flask-app:1.0
+  Step 7: Hello from Docker!
+  "docker images flask-app" shows flask-app 1.0 (~130-150MB)
+
+------------------------------------------------------------------------------
+D-Q9. Use .dockerignore, multiple tags, and explain CMD vs ENTRYPOINT.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: (inside flask-app folder)
+    printf "__pycache__/\n*.pyc\n.git\n.env\n" > .dockerignore
+  Step 2: docker build -t flask-app:1.1 -t flask-app:latest .
+  Step 3: docker images flask-app
+  Step 4: Test CMD vs ENTRYPOINT:
+    docker run --rm alpine:3.20 echo "CMD overridden"
+    docker run --rm --entrypoint echo alpine:3.20 "ENTRYPOINT overridden"
+
+EXPECTED OUTPUT:
+  Step 3:
+    REPOSITORY   TAG      IMAGE ID       CREATED          SIZE
+    flask-app    1.1      <same id>      few sec ago      ~14xMB
+    flask-app    latest   <same id>      few sec ago      ~14xMB
+    flask-app    1.0      <older id>     x min ago        ~14xMB
+  Step 4: CMD overridden
+          ENTRYPOINT overridden
+  THEORY: CMD = default command, easily replaced by arguments after the image
+  name. ENTRYPOINT = fixed executable; arguments are appended to it
+  (replace only with --entrypoint).
+
+------------------------------------------------------------------------------
+D-Q10. Push your image to Docker Hub.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: docker login                           (enter Docker Hub username/password or token)
+  Step 2: docker tag flask-app:1.1 <your-dockerhub-user>/flask-app:1.1
+  Step 3: docker push <your-dockerhub-user>/flask-app:1.1
+  Step 4: docker rmi <your-dockerhub-user>/flask-app:1.1
+  Step 5: docker pull <your-dockerhub-user>/flask-app:1.1
+
+EXPECTED OUTPUT:
+  Step 1: Login Succeeded
+  Step 3: layers listed as "Pushed" / "Layer already exists", ending with
+          1.1: digest: sha256:xxxx size: 1787
+  Step 5: "Downloaded newer image for <user>/flask-app:1.1"
+  The image appears in your Docker Hub repositories page.
+
+------------------------------------------------------------------------------
+D-Q11. Inspect image layers and reduce image size.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: docker history flask-app:1.1
+  Step 2: Compare base images:
+    docker pull python:3.12
+    docker pull python:3.12-slim
+    docker pull python:3.12-alpine
+    docker images python
+  Step 3: Rebuild using alpine: change first line of Dockerfile to
+          FROM python:3.12-alpine, then
+          docker build -t flask-app:alpine .
+          docker images flask-app
+
+EXPECTED OUTPUT:
+  Step 1: one row per layer (CREATED BY column shows FROM/WORKDIR/COPY/RUN lines)
+  Step 2 (approx):
+    python   3.12          ~1GB
+    python   3.12-slim     ~130MB
+    python   3.12-alpine   ~50MB
+  Step 3: flask-app:alpine is noticeably smaller (~60-70MB) than flask-app:1.1.
+  LESSON: smaller base image = smaller, faster, safer image.
+
+
+==============================================================================
+LEVEL 3 - STORAGE AND NETWORKING
+==============================================================================
+
+------------------------------------------------------------------------------
+D-Q12. Persist data with a named volume.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: docker volume create mydata
+  Step 2: docker run --rm -v mydata:/data alpine:3.20 sh -c 'echo "persistent text" > /data/file.txt'
+  Step 3: docker run --rm -v mydata:/data alpine:3.20 cat /data/file.txt
+  Step 4: docker volume ls
+  Step 5: docker volume inspect mydata
+  Step 6: docker volume rm mydata
+
+EXPECTED OUTPUT:
+  Step 1: mydata
+  Step 3: persistent text    (data survived even though the first container was deleted)
+  Step 4: DRIVER local   VOLUME NAME mydata
+  Step 5: JSON with "Mountpoint": "/var/lib/docker/volumes/mydata/_data"
+  Step 6: mydata
+
+------------------------------------------------------------------------------
+D-Q13. Use a bind mount to edit website files live from your laptop.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: mkdir -p ~/docker-lab/site && cd ~/docker-lab/site
+  Step 2: echo "<h1>Version 1</h1>" > index.html
+  Step 3: docker run -d --name site -p 8082:80 -v "$(pwd)":/usr/share/nginx/html:ro nginx
+  Step 4: curl localhost:8082
+  Step 5: echo "<h1>Version 2 - edited live</h1>" > index.html
+  Step 6: curl localhost:8082
+  Step 7: docker rm -f site
+
+EXPECTED OUTPUT:
+  Step 4: <h1>Version 1</h1>
+  Step 6: <h1>Version 2 - edited live</h1>    (no rebuild/restart needed)
+  (Windows PowerShell: use ${PWD} instead of $(pwd).)
+
+------------------------------------------------------------------------------
+D-Q14. Create a custom network and let containers talk by name.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: docker network create mynet
+  Step 2: docker run -d --name c1 --network mynet alpine:3.20 sleep 3600
+  Step 3: docker run -d --name c2 --network mynet alpine:3.20 sleep 3600
+  Step 4: docker exec c1 ping -c 3 c2
+  Step 5: docker network inspect mynet
+  Step 6: docker network ls
+
+EXPECTED OUTPUT:
+  Step 4:
+    PING c2 (172.18.0.3): 56 data bytes
+    64 bytes from 172.18.0.3: seq=0 ttl=64 time=0.1xx ms
+    ...
+    3 packets transmitted, 3 packets received, 0% packet loss
+  Step 5: JSON "Containers" section lists c1 and c2 with IPs 172.18.0.x
+  Step 6: bridge, host, none, mynet
+  Cleanup: docker rm -f c1 c2
+
+------------------------------------------------------------------------------
+D-Q15. Connect an app container to a Redis container manually.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: mkdir -p ~/docker-lab/counter-app && cd ~/docker-lab/counter-app
+  Step 2: Create app.py
+    cat <<'EOF' > app.py
+    import os, redis
+    from flask import Flask
+    app = Flask(__name__)
+    r = redis.Redis(host=os.getenv("REDIS_HOST", "redis"), port=6379)
+
+    @app.route("/")
+    def hit():
+        count = r.incr("hits")
+        return f"Hello! This page has been viewed {count} times.\n"
+
+    if __name__ == "__main__":
+        app.run(host="0.0.0.0", port=5000)
+    EOF
+  Step 3: printf "flask==3.0.3\nredis==5.0.8\n" > requirements.txt
+  Step 4: Dockerfile (same as D-Q8):
+    cat <<'EOF' > Dockerfile
+    FROM python:3.12-slim
+    WORKDIR /app
+    COPY requirements.txt .
+    RUN pip install --no-cache-dir -r requirements.txt
+    COPY . .
+    EXPOSE 5000
+    CMD ["python", "app.py"]
+    EOF
+  Step 5: docker build -t counter-app:1.0 .
+  Step 6: docker network create appnet
+  Step 7: docker run -d --name redis --network appnet redis:7-alpine
+  Step 8: docker run -d --name counter --network appnet -p 5001:5000 counter-app:1.0
+  Step 9: curl localhost:5001 ; curl localhost:5001 ; curl localhost:5001
+
+EXPECTED OUTPUT:
+  Step 9:
+    Hello! This page has been viewed 1 times.
+    Hello! This page has been viewed 2 times.
+    Hello! This page has been viewed 3 times.
+  Cleanup: docker rm -f redis counter ; docker network rm appnet
+
+
+==============================================================================
+LEVEL 4 - DOCKER COMPOSE
+==============================================================================
+
+------------------------------------------------------------------------------
+D-Q16. Run the counter app + Redis with Docker Compose.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: cd ~/docker-lab/counter-app
+  Step 2: Create docker-compose.yml
+    cat <<'EOF' > docker-compose.yml
+    services:
+      web:
+        build: .
+        ports:
+          - "5001:5000"
+        environment:
+          - REDIS_HOST=redis
+        depends_on:
+          - redis
+      redis:
+        image: redis:7-alpine
+        volumes:
+          - redisdata:/data
+    volumes:
+      redisdata:
+    EOF
+  Step 3: docker compose up -d --build
+  Step 4: docker compose ps
+  Step 5: curl localhost:5001 (twice)
+  Step 6: docker compose logs web
+  Step 7: docker compose down
+
+EXPECTED OUTPUT:
+  Step 3: "Network counter-app_default Created", "Volume counter-app_redisdata Created",
+          "Container counter-app-redis-1 Started", "Container counter-app-web-1 Started"
+  Step 4:
+    NAME                   IMAGE              SERVICE   STATUS         PORTS
+    counter-app-redis-1    redis:7-alpine     redis     Up x seconds   6379/tcp
+    counter-app-web-1      counter-app-web    web       Up x seconds   0.0.0.0:5001->5000/tcp
+  Step 5: "viewed 1 times." then "viewed 2 times."
+  Step 7: containers and network Removed (volume remains - data kept)
+  PROOF OF PERSISTENCE: run "docker compose up -d" again and curl:
+  the count continues from 3, not 1.
+
+------------------------------------------------------------------------------
+D-Q17. Compose with PostgreSQL: env vars, volume, and healthcheck.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: mkdir -p ~/docker-lab/pg && cd ~/docker-lab/pg
+  Step 2: cat <<'EOF' > docker-compose.yml
+    services:
+      db:
+        image: postgres:16-alpine
+        environment:
+          POSTGRES_USER: student
+          POSTGRES_PASSWORD: secret123
+          POSTGRES_DB: school
+        ports:
+          - "5432:5432"
+        volumes:
+          - pgdata:/var/lib/postgresql/data
+        healthcheck:
+          test: ["CMD-SHELL", "pg_isready -U student -d school"]
+          interval: 5s
+          timeout: 3s
+          retries: 5
+    volumes:
+      pgdata:
+    EOF
+  Step 3: docker compose up -d
+  Step 4: docker compose ps                       (wait until "healthy")
+  Step 5: docker compose exec db psql -U student -d school -c \
+          "CREATE TABLE students(id serial primary key, name text);"
+  Step 6: docker compose exec db psql -U student -d school -c \
+          "INSERT INTO students(name) VALUES ('Asha'),('Ravi');"
+  Step 7: docker compose exec db psql -U student -d school -c "SELECT * FROM students;"
+  Step 8: docker compose down ; docker compose up -d      (data should persist)
+  Step 9: repeat Step 7
+
+EXPECTED OUTPUT:
+  Step 4: STATUS "Up x seconds (healthy)"
+  Step 5: CREATE TABLE
+  Step 6: INSERT 0 2
+  Step 7/9:
+     id | name
+    ----+------
+      1 | Asha
+      2 | Ravi
+    (2 rows)
+
+------------------------------------------------------------------------------
+D-Q18. Scale a service, follow logs, and tear down everything including volumes.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: cd ~/docker-lab/counter-app
+  Step 2: Edit docker-compose.yml: REMOVE the line  ports: - "5001:5000"  under
+          web (scaling needs no fixed host port).
+  Step 3: docker compose up -d --scale web=3
+  Step 4: docker compose ps
+  Step 5: docker compose logs -f --tail=5       (Ctrl+C)
+  Step 6: docker compose down -v
+
+EXPECTED OUTPUT:
+  Step 4: three web containers: counter-app-web-1, -2, -3 plus redis
+  Step 6: containers, network AND volume "counter-app_redisdata" Removed
+
+
+==============================================================================
+LEVEL 5 - ADVANCED DOCKER
+==============================================================================
+
+------------------------------------------------------------------------------
+D-Q19. Limit CPU and memory of a container and observe it.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: docker run -d --name limited --memory=128m --cpus=0.5 nginx
+  Step 2: docker stats --no-stream limited
+  Step 3: docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' limited
+
+EXPECTED OUTPUT:
+  Step 2: MEM USAGE / LIMIT shows  xMiB / 128MiB
+  Step 3: 134217728 500000000
+  Cleanup: docker rm -f limited
+
+------------------------------------------------------------------------------
+D-Q20. Run a container as a non-root user with a healthcheck and restart policy.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: mkdir -p ~/docker-lab/secure && cd ~/docker-lab/secure
+  Step 2: cp ../flask-app/app.py ../flask-app/requirements.txt .
+  Step 3: cat <<'EOF' > Dockerfile
+    FROM python:3.12-slim
+    RUN useradd -m appuser
+    WORKDIR /app
+    COPY requirements.txt .
+    RUN pip install --no-cache-dir -r requirements.txt
+    COPY --chown=appuser:appuser . .
+    USER appuser
+    EXPOSE 5000
+    HEALTHCHECK --interval=10s --timeout=3s --retries=3 \
+      CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:5000')" || exit 1
+    CMD ["python", "app.py"]
+    EOF
+  Step 4: docker build -t secure-app:1.0 .
+  Step 5: docker run -d --name secure --restart unless-stopped -p 5002:5000 secure-app:1.0
+  Step 6: docker exec secure whoami
+  Step 7: sleep 15 ; docker ps
+
+EXPECTED OUTPUT:
+  Step 6: appuser
+  Step 7: STATUS shows "Up x seconds (healthy)"
+  Test restart policy: docker kill secure ; sleep 3 ; docker ps
+  -> container is running again (restarted automatically).
+  Cleanup: docker rm -f secure
+
+------------------------------------------------------------------------------
+D-Q21. Multi-stage build: compare a normal build vs multi-stage (Go app).
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: mkdir -p ~/docker-lab/multistage && cd ~/docker-lab/multistage
+  Step 2: cat <<'EOF' > main.go
+    package main
+    import "fmt"
+    func main() { fmt.Println("Hello from a tiny Go container!") }
+    EOF
+  Step 3: cat <<'EOF' > Dockerfile.single
+    FROM golang:1.22
+    WORKDIR /src
+    COPY main.go .
+    RUN go build -o app main.go
+    CMD ["./app"]
+    EOF
+  Step 4: cat <<'EOF' > Dockerfile.multi
+    FROM golang:1.22 AS build
+    WORKDIR /src
+    COPY main.go .
+    RUN CGO_ENABLED=0 go build -o app main.go
+
+    FROM scratch
+    COPY --from=build /src/app /app
+    CMD ["/app"]
+    EOF
+  Step 5: docker build -f Dockerfile.single -t go-single .
+  Step 6: docker build -f Dockerfile.multi  -t go-multi .
+  Step 7: docker images | grep go-
+  Step 8: docker run --rm go-multi
+
+EXPECTED OUTPUT:
+  Step 7 (approx):
+    go-single   latest   ...   ~800-900MB
+    go-multi    latest   ...   ~1.5-2.5MB
+  Step 8: Hello from a tiny Go container!
+  LESSON: build tools stay in stage 1; only the binary ships in the final image.
+
+------------------------------------------------------------------------------
+D-Q22. Save an image to a file, load it back, and clean up unused resources.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: docker save -o go-multi.tar go-multi
+  Step 2: ls -lh go-multi.tar
+  Step 3: docker rmi go-multi
+  Step 4: docker load -i go-multi.tar
+  Step 5: docker system df
+  Step 6: docker container prune -f ; docker image prune -f
+  Step 7: docker system prune -a --volumes      (type y; removes ALL unused data - careful!)
+
+EXPECTED OUTPUT:
+  Step 2: a file of a few MB
+  Step 4: Loaded image: go-multi:latest
+  Step 5: table with TYPE (Images, Containers, Local Volumes, Build Cache), TOTAL, ACTIVE, SIZE, RECLAIMABLE
+  Step 6/7: "Deleted Containers:", "Total reclaimed space: xxMB"
+
+------------------------------------------------------------------------------
+D-Q23. Troubleshoot a container that keeps crashing.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: docker run -d --name broken alpine:3.20 sh -c 'echo starting; exit 1'
+  Step 2: docker ps -a
+  Step 3: docker logs broken
+  Step 4: docker inspect -f '{{.State.ExitCode}}' broken
+  Step 5: docker run -d --name keep --restart on-failure:3 alpine:3.20 sh -c 'exit 1'
+  Step 6: sleep 8 ; docker inspect -f '{{.RestartCount}}' keep
+
+EXPECTED OUTPUT:
+  Step 2: STATUS "Exited (1) x seconds ago"
+  Step 3: starting
+  Step 4: 1
+  Step 6: 3     (stopped retrying after 3 attempts)
+  Cleanup: docker rm -f broken keep
+
+------------------------------------------------------------------------------
+D-Q24. Use build arguments, environment variables, and env files.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: mkdir -p ~/docker-lab/args && cd ~/docker-lab/args
+  Step 2: cat <<'EOF' > Dockerfile
+    FROM alpine:3.20
+    ARG APP_VERSION=1.0
+    ENV VERSION=$APP_VERSION
+    CMD ["sh", "-c", "echo App version $VERSION, owner $OWNER"]
+    EOF
+  Step 3: echo "OWNER=Student" > app.env
+  Step 4: docker build --build-arg APP_VERSION=2.5 -t args-demo .
+  Step 5: docker run --rm --env-file app.env args-demo
+  Step 6: docker run --rm -e OWNER=Override args-demo
+
+EXPECTED OUTPUT:
+  Step 5: App version 2.5, owner Student
+  Step 6: App version 2.5, owner Override
+
+------------------------------------------------------------------------------
+D-Q25. Run a private local registry and push to it.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: docker run -d -p 5005:5000 --name registry registry:2
+  Step 2: docker tag alpine:3.20 localhost:5005/my-alpine:v1
+  Step 3: docker push localhost:5005/my-alpine:v1
+  Step 4: curl http://localhost:5005/v2/_catalog
+  Step 5: docker rmi localhost:5005/my-alpine:v1
+  Step 6: docker pull localhost:5005/my-alpine:v1
+
+EXPECTED OUTPUT:
+  Step 3: "v1: digest: sha256:... size: 528"
+  Step 4: {"repositories":["my-alpine"]}
+  Step 6: Status: Downloaded newer image for localhost:5005/my-alpine:v1
+  Cleanup: docker rm -f registry
+
+
+##############################################################################
+# PART B - KUBERNETES   (using minikube; kubectl commands work on any cluster)
+##############################################################################
+
+==============================================================================
+LEVEL 1 - SETUP, CLUSTER, PODS
+==============================================================================
+
+------------------------------------------------------------------------------
+K-Q1. Start a local cluster and verify it.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: minikube start --driver=docker
+  Step 2: kubectl version --client
+  Step 3: kubectl cluster-info
+  Step 4: kubectl get nodes -o wide
+  Step 5: kubectl get pods -A
+
+EXPECTED OUTPUT:
+  Step 1: ... "Done! kubectl is now configured to use "minikube" cluster ..."
+  Step 3: Kubernetes control plane is running at https://127.0.0.1:xxxxx
+  Step 4:
+    NAME       STATUS   ROLES           AGE   VERSION   INTERNAL-IP ...
+    minikube   Ready    control-plane   1m    v1.3x.x   192.168.49.2
+  Step 5: kube-system pods (coredns, etcd-minikube, kube-apiserver-minikube,
+          kube-proxy, kube-scheduler-minikube, storage-provisioner) all Running
+
+------------------------------------------------------------------------------
+K-Q2. Create, inspect, and delete a pod imperatively.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: kubectl run mypod --image=nginx
+  Step 2: kubectl get pods -o wide
+  Step 3: kubectl describe pod mypod
+  Step 4: kubectl logs mypod
+  Step 5: kubectl exec -it mypod -- bash        (then: nginx -v ; exit)
+  Step 6: kubectl delete pod mypod
+
+EXPECTED OUTPUT:
+  Step 1: pod/mypod created
+  Step 2: NAME   READY   STATUS    RESTARTS   AGE   IP           NODE
+          mypod  1/1     Running   0          20s   10.244.0.x   minikube
+          (first moments may show ContainerCreating)
+  Step 3: Events at the bottom: Scheduled -> Pulling -> Pulled -> Created -> Started
+  Step 5: nginx version: nginx/1.x.x
+  Step 6: pod "mypod" deleted
+
+------------------------------------------------------------------------------
+K-Q3. Create a pod from a YAML file (declarative).
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: mkdir -p ~/k8s-lab && cd ~/k8s-lab
+  Step 2: cat <<'EOF' > pod.yaml
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: web-pod
+      labels:
+        app: web
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:1.27
+          ports:
+            - containerPort: 80
+    EOF
+  Step 3: kubectl apply -f pod.yaml
+  Step 4: kubectl get pod web-pod --show-labels
+  Step 5: kubectl port-forward pod/web-pod 8090:80       (new terminal: curl localhost:8090)
+  Step 6: kubectl get pod web-pod -o yaml | head -30
+
+EXPECTED OUTPUT:
+  Step 3: pod/web-pod created
+  Step 4: web-pod   1/1   Running   0   10s   app=web
+  Step 5: "Forwarding from 127.0.0.1:8090 -> 80"; curl returns the nginx welcome HTML
+  Step 6: YAML including apiVersion, kind, metadata (uid, creationTimestamp), spec, status
+
+------------------------------------------------------------------------------
+K-Q4. Generate YAML quickly with --dry-run and see multi-container pods.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: kubectl run quick --image=busybox --dry-run=client -o yaml -- sleep 3600
+  Step 2: cat <<'EOF' > multi-pod.yaml
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: multi
+    spec:
+      containers:
+        - name: web
+          image: nginx
+        - name: sidecar
+          image: busybox
+          command: ["sh", "-c", "while true; do echo sidecar alive; sleep 5; done"]
+    EOF
+  Step 3: kubectl apply -f multi-pod.yaml
+  Step 4: kubectl get pod multi
+  Step 5: kubectl logs multi -c sidecar
+
+EXPECTED OUTPUT:
+  Step 1: full Pod YAML printed (nothing created)
+  Step 4: READY 2/2   STATUS Running
+  Step 5: sidecar alive   (repeating every 5s)
+  Cleanup: kubectl delete pod multi web-pod
+
+
+==============================================================================
+LEVEL 2 - DEPLOYMENTS AND SERVICES
+==============================================================================
+
+------------------------------------------------------------------------------
+K-Q5. Create a Deployment with 3 replicas and scale it.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: kubectl create deployment web --image=nginx:1.26 --replicas=3
+  Step 2: kubectl get deployments
+  Step 3: kubectl get pods -l app=web
+  Step 4: kubectl scale deployment web --replicas=5
+  Step 5: kubectl get pods -l app=web
+  Step 6: Self-healing test:
+          kubectl delete pod <one-pod-name-from-step-5>
+          kubectl get pods -l app=web
+
+EXPECTED OUTPUT:
+  Step 2: NAME  READY  UP-TO-DATE  AVAILABLE  AGE
+          web   3/3    3           3          15s
+  Step 3: three pods named web-<hash>-<random>
+  Step 5: five pods Running
+  Step 6: a replacement pod appears immediately (AGE a few seconds); count stays 5
+
+------------------------------------------------------------------------------
+K-Q6. Expose the Deployment with a NodePort Service and access it.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: kubectl expose deployment web --type=NodePort --port=80
+  Step 2: kubectl get svc web
+  Step 3: minikube service web --url
+  Step 4: curl <URL from step 3>
+  Step 5: kubectl get endpoints web
+
+EXPECTED OUTPUT:
+  Step 2: NAME  TYPE      CLUSTER-IP     EXTERNAL-IP  PORT(S)       AGE
+          web   NodePort  10.96.x.x      <none>       80:3xxxx/TCP  10s
+  Step 3: http://127.0.0.1:xxxxx   (keep that terminal open on Docker driver)
+  Step 4: nginx welcome HTML
+  Step 5: web   10.244.0.x:80,10.244.0.y:80,...   (one IP per pod)
+
+------------------------------------------------------------------------------
+K-Q7. Perform a rolling update and a rollback.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: kubectl set image deployment/web nginx=nginx:1.27
+          (container name is "nginx" because it was created from image nginx)
+  Step 2: kubectl rollout status deployment/web
+  Step 3: kubectl rollout history deployment/web
+  Step 4: kubectl describe deployment web | grep Image
+  Step 5: kubectl rollout undo deployment/web
+  Step 6: kubectl describe deployment web | grep Image
+
+EXPECTED OUTPUT:
+  Step 1: deployment.apps/web image updated
+  Step 2: Waiting for deployment "web" rollout to finish: 2 out of 5 new replicas have been updated...
+          deployment "web" successfully rolled out
+  Step 3: REVISION  CHANGE-CAUSE
+          1         <none>
+          2         <none>
+  Step 4: Image: nginx:1.27
+  Step 6: Image: nginx:1.26     (rolled back)
+
+------------------------------------------------------------------------------
+K-Q8. Write a full Deployment + Service in YAML, and use Namespaces.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: kubectl create namespace dev
+  Step 2: cat <<'EOF' > app.yaml
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: hello
+      namespace: dev
+    spec:
+      replicas: 2
+      selector:
+        matchLabels:
+          app: hello
+      template:
+        metadata:
+          labels:
+            app: hello
+        spec:
+          containers:
+            - name: hello
+              image: nginx:1.27
+              ports:
+                - containerPort: 80
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: hello-svc
+      namespace: dev
+    spec:
+      selector:
+        app: hello
+      ports:
+        - port: 80
+          targetPort: 80
+    EOF
+  Step 3: kubectl apply -f app.yaml
+  Step 4: kubectl get all -n dev
+  Step 5: kubectl get pods            (default namespace - hello pods NOT shown)
+  Step 6: kubectl config set-context --current --namespace=dev
+  Step 7: kubectl get pods            (now hello pods shown)
+  Step 8: kubectl config set-context --current --namespace=default
+
+EXPECTED OUTPUT:
+  Step 3: deployment.apps/hello created / service/hello-svc created
+  Step 4: pod/hello-xxxx (2 pods Running), service/hello-svc ClusterIP, deployment 2/2, replicaset
+  Step 5: only pods from the default namespace (web-... pods)
+
+------------------------------------------------------------------------------
+K-Q9. Test service discovery (DNS) from inside the cluster.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: kubectl run tester --rm -it --image=busybox:1.36 -n dev -- sh
+  Step 2: (inside) wget -qO- http://hello-svc | head -5
+  Step 3: (inside) nslookup hello-svc
+  Step 4: (inside) wget -qO- http://hello-svc.dev.svc.cluster.local | head -3
+  Step 5: (inside) exit
+
+EXPECTED OUTPUT:
+  Step 2: <!DOCTYPE html> <html> <head> <title>Welcome to nginx!</title>
+  Step 3: Name: hello-svc.dev.svc.cluster.local   Address: 10.96.x.x
+  Step 5: pod "tester" deleted
+  LESSON: Service DNS = <service>.<namespace>.svc.cluster.local
+
+
+==============================================================================
+LEVEL 3 - CONFIGURATION AND STORAGE
+==============================================================================
+
+------------------------------------------------------------------------------
+K-Q10. Use a ConfigMap and a Secret (as env vars and as files).
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: kubectl create configmap app-config --from-literal=APP_MODE=production \
+          --from-literal=APP_COLOR=blue
+  Step 2: kubectl create secret generic db-secret --from-literal=DB_PASSWORD=secret123
+  Step 3: cat <<'EOF' > config-pod.yaml
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: config-pod
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "env | grep -E 'APP_|DB_'; ls /etc/config; sleep 3600"]
+          envFrom:
+            - configMapRef:
+                name: app-config
+          env:
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-secret
+                  key: DB_PASSWORD
+          volumeMounts:
+            - name: cfg
+              mountPath: /etc/config
+      volumes:
+        - name: cfg
+          configMap:
+            name: app-config
+    EOF
+  Step 4: kubectl apply -f config-pod.yaml
+  Step 5: kubectl logs config-pod
+  Step 6: kubectl get secret db-secret -o jsonpath='{.data.DB_PASSWORD}' | base64 -d
+
+EXPECTED OUTPUT:
+  Step 5: APP_MODE=production
+          APP_COLOR=blue
+          DB_PASSWORD=secret123
+          APP_COLOR
+          APP_MODE
+  Step 6: secret123
+  NOTE: Secrets are only base64-encoded, NOT encrypted, by default.
+
+------------------------------------------------------------------------------
+K-Q11. Persistent storage with PV/PVC: data survives pod deletion.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: cat <<'EOF' > pvc.yaml
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: data-pvc
+    spec:
+      accessModes: ["ReadWriteOnce"]
+      resources:
+        requests:
+          storage: 1Gi
+    ---
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: writer
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'saved in PV' >> /data/out.txt; sleep 3600"]
+          volumeMounts:
+            - name: storage
+              mountPath: /data
+      volumes:
+        - name: storage
+          persistentVolumeClaim:
+            claimName: data-pvc
+    EOF
+  Step 2: kubectl apply -f pvc.yaml
+  Step 3: kubectl get pvc,pv
+  Step 4: kubectl exec writer -- cat /data/out.txt
+  Step 5: kubectl delete pod writer
+  Step 6: kubectl apply -f pvc.yaml            (recreates pod; PVC unchanged)
+  Step 7: kubectl exec writer -- cat /data/out.txt
+
+EXPECTED OUTPUT:
+  Step 3: PVC  data-pvc  Bound  pvc-xxxx  1Gi  RWO  standard
+          PV   pvc-xxxx  1Gi  RWO  Delete  Bound  default/data-pvc
+  Step 4: saved in PV
+  Step 7: saved in PV
+          saved in PV      (two lines - file persisted, new line appended)
+
+------------------------------------------------------------------------------
+K-Q12. Use an emptyDir volume to share files between two containers.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: cat <<'EOF' > shared.yaml
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: shared
+    spec:
+      containers:
+        - name: producer
+          image: busybox:1.36
+          command: ["sh", "-c", "while true; do date > /shared/time.txt; sleep 2; done"]
+          volumeMounts:
+            - name: sh
+              mountPath: /shared
+        - name: consumer
+          image: busybox:1.36
+          command: ["sh", "-c", "while true; do cat /shared/time.txt; sleep 2; done"]
+          volumeMounts:
+            - name: sh
+              mountPath: /shared
+      volumes:
+        - name: sh
+          emptyDir: {}
+    EOF
+  Step 2: kubectl apply -f shared.yaml
+  Step 3: kubectl logs shared -c consumer --tail=3
+
+EXPECTED OUTPUT:
+  Step 3: three recent timestamps, e.g.
+          Fri Nov 27 10:15:02 UTC 2026
+          Fri Nov 27 10:15:04 UTC 2026 ...
+  Cleanup: kubectl delete pod shared config-pod writer ; kubectl delete pvc data-pvc
+
+
+==============================================================================
+LEVEL 4 - PRODUCTION FEATURES
+==============================================================================
+
+------------------------------------------------------------------------------
+K-Q13. Add liveness and readiness probes and watch a failure/restart.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: cat <<'EOF' > probe.yaml
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: probe-demo
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "touch /tmp/healthy; sleep 30; rm -f /tmp/healthy; sleep 600"]
+          livenessProbe:
+            exec:
+              command: ["cat", "/tmp/healthy"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          readinessProbe:
+            exec:
+              command: ["cat", "/tmp/healthy"]
+            periodSeconds: 5
+    EOF
+  Step 2: kubectl apply -f probe.yaml
+  Step 3: kubectl get pod probe-demo -w          (watch ~1-2 min; Ctrl+C)
+  Step 4: kubectl describe pod probe-demo | tail -15
+
+EXPECTED OUTPUT:
+  Step 3: first READY 1/1, then READY 0/1 (readiness fails), then RESTARTS increases to 1
+  Step 4: Events: "Liveness probe failed: cat: can't open '/tmp/healthy'",
+          "Container app failed liveness probe, will be restarted"
+  Cleanup: kubectl delete pod probe-demo
+
+------------------------------------------------------------------------------
+K-Q14. Set resource requests and limits.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: cat <<'EOF' > resources.yaml
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: limited-app
+    spec:
+      replicas: 2
+      selector:
+        matchLabels:
+          app: limited
+      template:
+        metadata:
+          labels:
+            app: limited
+        spec:
+          containers:
+            - name: nginx
+              image: nginx:1.27
+              resources:
+                requests:
+                  cpu: "100m"
+                  memory: "64Mi"
+                limits:
+                  cpu: "250m"
+                  memory: "128Mi"
+    EOF
+  Step 2: kubectl apply -f resources.yaml
+  Step 3: kubectl describe pod -l app=limited | grep -A6 -E "Limits|Requests"
+  Step 4: kubectl describe node minikube | grep -A8 "Allocated resources"
+
+EXPECTED OUTPUT:
+  Step 3: Limits: cpu 250m, memory 128Mi   Requests: cpu 100m, memory 64Mi
+  Step 4: table of Allocated resources with cpu/memory Requests and Limits percentages
+
+------------------------------------------------------------------------------
+K-Q15. Enable Ingress and route traffic by path/host.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: minikube addons enable ingress
+  Step 2: kubectl get pods -n ingress-nginx          (wait until controller Running)
+  Step 3: Create two apps + services:
+          kubectl create deployment app-a --image=nginx
+          kubectl create deployment app-b --image=httpd
+          kubectl expose deployment app-a --port=80
+          kubectl expose deployment app-b --port=80
+  Step 4: cat <<'EOF' > ingress.yaml
+    apiVersion: networking.k8s.io/v1
+    kind: Ingress
+    metadata:
+      name: demo-ingress
+    spec:
+      ingressClassName: nginx
+      rules:
+        - host: demo.local
+          http:
+            paths:
+              - path: /a
+                pathType: Prefix
+                backend:
+                  service:
+                    name: app-a
+                    port:
+                      number: 80
+              - path: /b
+                pathType: Prefix
+                backend:
+                  service:
+                    name: app-b
+                    port:
+                      number: 80
+    EOF
+  Step 5: kubectl apply -f ingress.yaml ; kubectl get ingress
+  Step 6: Test without editing hosts file:
+          minikube tunnel         (separate terminal, Docker driver; keep running)
+          curl -H "Host: demo.local" http://127.0.0.1/a
+          curl -H "Host: demo.local" http://127.0.0.1/b
+
+EXPECTED OUTPUT:
+  Step 1: "ingress is an addon maintained by Kubernetes ..."  and  "'ingress' addon is enabled"
+  Step 5: NAME  CLASS  HOSTS      ADDRESS        PORTS
+          demo-ingress  nginx  demo.local  192.168.49.2  80
+  Step 6: /a -> nginx "Welcome to nginx!"   /b -> "<html><body><h1>It works!</h1></body></html>"
+          (nginx would answer 404 for /a path on the app itself in some setups; if so, add
+          annotation nginx.ingress.kubernetes.io/rewrite-target: / )
+  Cleanup: kubectl delete ingress demo-ingress ; kubectl delete deploy app-a app-b ;
+           kubectl delete svc app-a app-b
+
+------------------------------------------------------------------------------
+K-Q16. Autoscale a Deployment with the Horizontal Pod Autoscaler (HPA).
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: minikube addons enable metrics-server        (wait ~1 min)
+  Step 2: kubectl top nodes
+  Step 3: cat <<'EOF' > hpa-app.yaml
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: php-apache
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: php-apache
+      template:
+        metadata:
+          labels:
+            app: php-apache
+        spec:
+          containers:
+            - name: php-apache
+              image: registry.k8s.io/hpa-example
+              ports:
+                - containerPort: 80
+              resources:
+                requests:
+                  cpu: 200m
+                limits:
+                  cpu: 500m
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: php-apache
+    spec:
+      selector:
+        app: php-apache
+      ports:
+        - port: 80
+    EOF
+  Step 4: kubectl apply -f hpa-app.yaml
+  Step 5: kubectl autoscale deployment php-apache --cpu-percent=50 --min=1 --max=5
+  Step 6: Generate load (new terminal):
+          kubectl run load --rm -it --image=busybox:1.36 -- \
+            sh -c "while true; do wget -q -O- http://php-apache; done"
+  Step 7: kubectl get hpa php-apache -w          (watch 2-3 minutes)
+  Step 8: Stop the load (Ctrl+C), wait ~5 minutes, check replicas go back down.
+
+EXPECTED OUTPUT:
+  Step 2: NAME  CPU(cores)  CPU%  MEMORY(bytes)  MEMORY%  ->  minikube 3xx m  x%  ...
+  Step 7: TARGETS grows  0%/50% -> 250%/50%,  REPLICAS grows 1 -> 4 or 5
+  Step 8: REPLICAS returns to 1
+  Cleanup: kubectl delete hpa php-apache ; kubectl delete -f hpa-app.yaml
+
+------------------------------------------------------------------------------
+K-Q17. Run a Job and a CronJob.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: kubectl create job hello-job --image=busybox:1.36 -- sh -c 'echo Job done; date'
+  Step 2: kubectl get jobs
+  Step 3: kubectl logs job/hello-job
+  Step 4: kubectl create cronjob every-minute --image=busybox:1.36 \
+          --schedule="*/1 * * * *" -- sh -c 'date; echo Hello from CronJob'
+  Step 5: kubectl get cronjob          (wait 1-2 minutes)
+  Step 6: kubectl get jobs
+  Step 7: kubectl logs job/<latest-every-minute-job-name>
+
+EXPECTED OUTPUT:
+  Step 2: hello-job   Complete   1/1   5s
+  Step 3: Job done  + current date
+  Step 5: every-minute  */1 * * * *  False  0  <time>
+  Step 6: jobs named every-minute-<number> with COMPLETIONS 1/1
+  Step 7: date + "Hello from CronJob"
+  Cleanup: kubectl delete cronjob every-minute ; kubectl delete job hello-job
+
+------------------------------------------------------------------------------
+K-Q18. Rolling update strategy settings and zero-downtime check.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: cat <<'EOF' > rolling.yaml
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: rolling
+    spec:
+      replicas: 4
+      strategy:
+        type: RollingUpdate
+        rollingUpdate:
+          maxSurge: 1
+          maxUnavailable: 0
+      selector:
+        matchLabels:
+          app: rolling
+      template:
+        metadata:
+          labels:
+            app: rolling
+        spec:
+          containers:
+            - name: nginx
+              image: nginx:1.25
+              readinessProbe:
+                httpGet:
+                  path: /
+                  port: 80
+    EOF
+  Step 2: kubectl apply -f rolling.yaml
+  Step 3: In terminal 2: kubectl get pods -l app=rolling -w
+  Step 4: In terminal 1: kubectl set image deployment/rolling nginx=nginx:1.27
+  Step 5: kubectl rollout status deployment/rolling
+
+EXPECTED OUTPUT:
+  Step 3: pods are replaced one at a time; at no point fewer than 4 pods are Ready
+          (one extra "ContainerCreating" pod appears first = maxSurge 1)
+  Step 5: deployment "rolling" successfully rolled out
+  Cleanup: kubectl delete deployment rolling
+
+
+==============================================================================
+LEVEL 5 - ADVANCED KUBERNETES
+==============================================================================
+
+------------------------------------------------------------------------------
+K-Q19. StatefulSet with a headless Service and per-pod storage.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: cat <<'EOF' > statefulset.yaml
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: web-headless
+    spec:
+      clusterIP: None
+      selector:
+        app: stateful-web
+      ports:
+        - port: 80
+    ---
+    apiVersion: apps/v1
+    kind: StatefulSet
+    metadata:
+      name: sweb
+    spec:
+      serviceName: web-headless
+      replicas: 3
+      selector:
+        matchLabels:
+          app: stateful-web
+      template:
+        metadata:
+          labels:
+            app: stateful-web
+        spec:
+          containers:
+            - name: nginx
+              image: nginx:1.27
+              volumeMounts:
+                - name: www
+                  mountPath: /usr/share/nginx/html
+      volumeClaimTemplates:
+        - metadata:
+            name: www
+          spec:
+            accessModes: ["ReadWriteOnce"]
+            resources:
+              requests:
+                storage: 100Mi
+    EOF
+  Step 2: kubectl apply -f statefulset.yaml
+  Step 3: kubectl get pods -l app=stateful-web -w       (note ordered start)
+  Step 4: kubectl get pvc
+  Step 5: kubectl exec sweb-0 -- sh -c 'echo "I am sweb-0" > /usr/share/nginx/html/index.html'
+  Step 6: kubectl delete pod sweb-0 ; wait until Running
+  Step 7: kubectl exec sweb-0 -- cat /usr/share/nginx/html/index.html
+
+EXPECTED OUTPUT:
+  Step 3: sweb-0 starts first, then sweb-1, then sweb-2 (stable names)
+  Step 4: www-sweb-0, www-sweb-1, www-sweb-2  all Bound
+  Step 7: I am sweb-0      (same name, same data after recreation)
+  Cleanup: kubectl delete -f statefulset.yaml ; kubectl delete pvc -l app=stateful-web
+
+------------------------------------------------------------------------------
+K-Q20. DaemonSet: run one pod on every node (use a 2-node cluster).
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: minikube delete ; minikube start --driver=docker --nodes=2
+  Step 2: kubectl get nodes
+  Step 3: cat <<'EOF' > daemonset.yaml
+    apiVersion: apps/v1
+    kind: DaemonSet
+    metadata:
+      name: node-logger
+    spec:
+      selector:
+        matchLabels:
+          app: node-logger
+      template:
+        metadata:
+          labels:
+            app: node-logger
+        spec:
+          containers:
+            - name: logger
+              image: busybox:1.36
+              command: ["sh", "-c", "while true; do echo running on $(hostname); sleep 10; done"]
+    EOF
+  Step 4: kubectl apply -f daemonset.yaml
+  Step 5: kubectl get pods -l app=node-logger -o wide
+
+EXPECTED OUTPUT:
+  Step 2: minikube (control-plane) and minikube-m02 (<none>), both Ready
+  Step 5: 2 pods, one NODE = minikube, the other NODE = minikube-m02
+  (If a 2-node cluster is too heavy for your laptop, skip this question.)
+
+------------------------------------------------------------------------------
+K-Q21. Control scheduling: nodeSelector, taints, tolerations (2-node cluster).
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: kubectl label node minikube-m02 disk=ssd
+  Step 2: kubectl taint nodes minikube-m02 env=prod:NoSchedule
+  Step 3: kubectl run no-tol --image=nginx --overrides='{"spec":{"nodeSelector":{"disk":"ssd"}}}'
+  Step 4: kubectl get pod no-tol           (stays Pending)
+  Step 5: kubectl describe pod no-tol | tail -5
+  Step 6: cat <<'EOF' > tol.yaml
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: with-tol
+    spec:
+      nodeSelector:
+        disk: ssd
+      tolerations:
+        - key: "env"
+          operator: "Equal"
+          value: "prod"
+          effect: "NoSchedule"
+      containers:
+        - name: nginx
+          image: nginx
+    EOF
+  Step 7: kubectl apply -f tol.yaml ; kubectl get pod with-tol -o wide
+
+EXPECTED OUTPUT:
+  Step 4: no-tol   0/1   Pending
+  Step 5: Events: "0/2 nodes are available: ... had untolerated taint {env: prod}"
+  Step 7: with-tol Running on NODE minikube-m02
+  Cleanup: kubectl delete pod no-tol with-tol ;
+           kubectl taint nodes minikube-m02 env=prod:NoSchedule- ;
+           kubectl label node minikube-m02 disk-
+
+------------------------------------------------------------------------------
+K-Q22. RBAC: create a ServiceAccount that can only read pods.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: kubectl create namespace rbac-demo
+  Step 2: kubectl create serviceaccount viewer -n rbac-demo
+  Step 3: kubectl create role pod-reader --verb=get,list,watch --resource=pods -n rbac-demo
+  Step 4: kubectl create rolebinding viewer-binding --role=pod-reader \
+          --serviceaccount=rbac-demo:viewer -n rbac-demo
+  Step 5: kubectl auth can-i list pods   -n rbac-demo --as=system:serviceaccount:rbac-demo:viewer
+  Step 6: kubectl auth can-i delete pods -n rbac-demo --as=system:serviceaccount:rbac-demo:viewer
+  Step 7: kubectl auth can-i list pods   -n default   --as=system:serviceaccount:rbac-demo:viewer
+
+EXPECTED OUTPUT:
+  Step 5: yes
+  Step 6: no
+  Step 7: no
+  Cleanup: kubectl delete namespace rbac-demo
+
+------------------------------------------------------------------------------
+K-Q23. NetworkPolicy: allow only labelled pods to reach a database pod.
+------------------------------------------------------------------------------
+NOTE: minikube's default network plugin may NOT enforce NetworkPolicy.
+      Start with:  minikube delete ; minikube start --driver=docker --cni=calico
+ANSWER:
+  Step 1: kubectl run db --image=nginx --labels="app=db"
+  Step 2: kubectl expose pod db --port=80
+  Step 3: cat <<'EOF' > netpol.yaml
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: db-allow-api-only
+    spec:
+      podSelector:
+        matchLabels:
+          app: db
+      policyTypes: ["Ingress"]
+      ingress:
+        - from:
+            - podSelector:
+                matchLabels:
+                  role: api
+    EOF
+  Step 4: kubectl apply -f netpol.yaml
+  Step 5: kubectl run bad --rm -it --image=busybox:1.36 --restart=Never -- \
+          wget -qO- --timeout=3 http://db
+  Step 6: kubectl run good --rm -it --image=busybox:1.36 --labels="role=api" --restart=Never -- \
+          wget -qO- --timeout=3 http://db
+
+EXPECTED OUTPUT:
+  Step 5: "wget: download timed out"   (blocked)
+  Step 6: nginx welcome HTML          (allowed)
+  Cleanup: kubectl delete networkpolicy db-allow-api-only ; kubectl delete pod,svc db
+
+------------------------------------------------------------------------------
+K-Q24. Troubleshoot ImagePullBackOff and CrashLoopBackOff.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: kubectl run badimage --image=nginx:doesnotexist
+  Step 2: kubectl get pod badimage
+  Step 3: kubectl describe pod badimage | tail -8
+  Step 4: kubectl run crasher --image=busybox:1.36 -- sh -c 'echo crashing; exit 1'
+  Step 5: kubectl get pod crasher -w          (wait ~1 min)
+  Step 6: kubectl logs crasher
+  Step 7: kubectl logs crasher --previous
+  Step 8: Fix the image: kubectl delete pod badimage ; kubectl run badimage --image=nginx:1.27
+
+EXPECTED OUTPUT:
+  Step 2: badimage   0/1   ErrImagePull  then  ImagePullBackOff
+  Step 3: Events: "Failed to pull image ... manifest for nginx:doesnotexist not found"
+  Step 5: crasher  0/1  Error -> CrashLoopBackOff  RESTARTS 1,2,3...
+  Step 6/7: crashing
+  Step 8: badimage Running
+  TROUBLESHOOTING CHEAT-SHEET:
+    kubectl get pod <p>  |  kubectl describe pod <p>  |  kubectl logs <p> [--previous]
+    kubectl get events --sort-by=.metadata.creationTimestamp
+  Cleanup: kubectl delete pod badimage crasher
+
+------------------------------------------------------------------------------
+K-Q25. Install an application with Helm.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: Install Helm (https://helm.sh/docs/intro/install/), then: helm version
+  Step 2: helm repo add bitnami https://charts.bitnami.com/bitnami
+  Step 3: helm repo update
+  Step 4: helm install my-nginx bitnami/nginx --set service.type=ClusterIP
+  Step 5: helm list
+  Step 6: kubectl get pods,svc
+  Step 7: helm upgrade my-nginx bitnami/nginx --set replicaCount=2 --set service.type=ClusterIP
+  Step 8: helm history my-nginx
+  Step 9: helm uninstall my-nginx
+
+EXPECTED OUTPUT:
+  Step 4: NAME: my-nginx  STATUS: deployed  REVISION: 1
+  Step 5: NAME  NAMESPACE  REVISION  UPDATED  STATUS    CHART        APP VERSION
+          my-nginx  default  1       ...      deployed  nginx-x.y.z  1.x.x
+  Step 7: "Release "my-nginx" has been upgraded."  (2 pods running)
+  Step 8: REVISION 1 superseded, REVISION 2 deployed
+  Step 9: release "my-nginx" uninstalled
+
+
+##############################################################################
+# FINAL PROJECT - Deploy your own Docker image on Kubernetes (end to end)
+##############################################################################
+
+------------------------------------------------------------------------------
+P-Q1. Build the counter app (Docker Q15) and run it with Redis on Kubernetes.
+------------------------------------------------------------------------------
+ANSWER:
+  Step 1: Make sure image exists:   docker images counter-app
+          (If missing, rebuild it from ~/docker-lab/counter-app using D-Q15.)
+  Step 2: Load the local image into minikube (no registry needed):
+          minikube image load counter-app:1.0
+          minikube image ls | grep counter
+  Step 3: cat <<'EOF' > project.yaml
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: redis
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: redis
+      template:
+        metadata:
+          labels:
+            app: redis
+        spec:
+          containers:
+            - name: redis
+              image: redis:7-alpine
+              ports:
+                - containerPort: 6379
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: redis
+    spec:
+      selector:
+        app: redis
+      ports:
+        - port: 6379
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: counter
+    spec:
+      replicas: 3
+      selector:
+        matchLabels:
+          app: counter
+      template:
+        metadata:
+          labels:
+            app: counter
+        spec:
+          containers:
+            - name: counter
+              image: counter-app:1.0
+              imagePullPolicy: Never
+              ports:
+                - containerPort: 5000
+              env:
+                - name: REDIS_HOST
+                  value: redis
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: counter
+    spec:
+      type: NodePort
+      selector:
+        app: counter
+      ports:
+        - port: 80
+          targetPort: 5000
+    EOF
+  Step 4: kubectl apply -f project.yaml
+  Step 5: kubectl get pods
+  Step 6: minikube service counter --url
+  Step 7: curl <URL> (run 4-5 times)
+  Step 8: kubectl rollout restart deployment counter ; curl <URL> again
+
+EXPECTED OUTPUT:
+  Step 5: redis-xxx 1/1 Running ; counter-xxx x3 1/1 Running
+  Step 7: Hello! This page has been viewed 1 times.
+          Hello! This page has been viewed 2 times.
+          ... counts keep increasing even though requests are served by different
+          counter pods (they share state in Redis).
+  Step 8: the count continues (Redis was not restarted).
+  Cleanup everything:
+          kubectl delete -f project.yaml
+          minikube stop            (pause cluster, keeps data)
+          minikube delete          (remove cluster completely)
+
+==============================================================================
+QUICK REFERENCE
+==============================================================================
+DOCKER
+  docker ps -a | images | logs -f <c> | exec -it <c> sh | rm -f <c> | rmi <img>
+  docker build -t name:tag .   docker compose up -d / down -v / logs -f
+KUBERNETES
+  kubectl get pods,svc,deploy -A    kubectl describe <type> <name>
+  kubectl logs <pod> [-f] [--previous]    kubectl exec -it <pod> -- sh
+  kubectl apply -f file.yaml    kubectl delete -f file.yaml
+  kubectl rollout status|history|undo deployment/<name>
+  kubectl get events --sort-by=.metadata.creationTimestamp
+  kubectl explain pod.spec.containers          (built-in docs)
+
+END OF WORKBOOK
